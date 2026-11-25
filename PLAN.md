@@ -24,11 +24,14 @@ Open work only. Each line points at the section that owns it; the detail lives t
 4. **#65 — drop checkbox lines from the embed input without a fence.** Found in a real brain: two
    unfenced checkboxes pushed a note over the embed budget.
 5. **#66 — a generic md2pdf tool** for rendering a note to a PDF to send.
-6. **Human passes still owed:** the Desktop e2e suites (#33, #35) and the pure-client
+6. **#71 — make Claude Desktop aware of the inbox and the dashboard.** The MCP server names
+   neither file, so a Desktop client never reads the inbox and answers status questions from
+   search.
+7. **Human passes still owed:** the Desktop e2e suites (#33, #35) and the pure-client
    cross-session test (#36); the review of the #28 partial-commit fix (§6 of
    [docs/partial-commit-index-poisoning.md](docs/partial-commit-index-poisoning.md)); the
    glossary tail (#19, needs an Obsidian window).
-7. **Backlog, unscheduled:** #43 usage log, #44 spaced resurfacing, #54 stable graph view, #8b
+8. **Backlog, unscheduled:** #43 usage log, #44 spaced resurfacing, #54 stable graph view, #8b
    auto-link calibration, #12 feature toggles + ablation, #14 Medium post, #11 project rename,
    OQ-5 writer lock, G4 lifecycle, big-brain roadmap.
 
@@ -2319,6 +2322,44 @@ has no feedback loop because it never touches retrieval.
             really inactive, and `replace_note` checks the embedding file before claiming a
             re-embed.
       Related: #49 (encryption drops non-`.md` vault files).
+
+## Claude Desktop never learns about the inbox or the dashboard (task #71, in progress, surfaced 2026-11-25)
+- [~] **Name `vault/inbox.md` and `vault/dashboard-index.md` in the MCP interface.** An agent in
+      the repo learns both files from `CLAUDE.md`. An MCP client never sees `CLAUDE.md`, and the
+      server names neither file, not even in `second_brain_overview`. `get_note` already reads
+      both; the gap is discovery, not access. Two silent failures follow: a Desktop client
+      answers "what should I work on?" from similarity-ranked search, and a message the owner
+      left in the inbox waits until a repo session opens.
+      **This reverses one #67 decision on purpose.** #67 kept the dashboard need-to-know: in
+      `replace_note`'s allow-list but named nowhere. The owner's spec (2026-11-25) asks for both
+      files to be named, because need-to-know turned out to mean never-known.
+      **Scope (devkit only).** Rolling the change out to the two real brains is a separate step,
+      run later with `update_brain.py`.
+      1. `second_brain_overview` gains a *Status files* section above the conventions, with one
+         instruction per file: read the inbox at session start and delete each handled line
+         with `replace_note`; read the dashboard for status questions and update a row after a
+         write changes its project.
+      2. One dated `INTERFACE_CHANGES` entry naming both files.
+      3. `get_note`'s docstring names both root status files.
+      4. A missing file is reported as absent in the overview. The overview does not fail and
+         does not point at it.
+      **Drift: a CI check, not runtime generation.** The rule text of each section in
+      `CLAUDE.md` ("The dashboard", "The inbox") sits between markers. The server holds the
+      same text, and a new gate fails when the two copies differ, like gate 9 for the note
+      gate. The server adds only MCP-specific lines (which tool to call). Runtime generation
+      was rejected: the `CLAUDE.md` sections name in-repo commands (`doctor.py`, the post-commit
+      audit) that a Desktop client cannot run.
+      **Decision on starter files: no change to `update_brain.py`.** It already seeds both files
+      create-if-absent and never overwrites (`VAULT_SEEDED`, #56/#64). It skips an encrypted
+      brain on purpose, and that is the one real case (`~/second-brain-encrypt`). Changing the
+      encrypted path belongs with #70/#49, which own that write path. On such a brain the
+      overview now says the file is absent, which is the required behaviour.
+      Not changed: neither file is embedded or searchable; the overview still writes nothing;
+      no new tool.
+      - [ ] Prototype in the live golden, vendor, rebuild `template/`.
+      - [ ] Drift gate, mutation-tested; MCP-tier assertions for the overview, `get_note`,
+            `replace_note` on one inbox line, and the absent case.
+      - [ ] Full `tools/ci.py` green.
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed
