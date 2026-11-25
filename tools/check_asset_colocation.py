@@ -317,6 +317,10 @@ def check_tool_descriptions(brain: Path, fails: list[str]) -> None:
             if "/" not in name:
                 continue
             folder, stem = name.rsplit("/", 1)[0].rsplit("/", 1)[-1], name.rsplit("/", 1)[-1][:-3]
+            if folder == "vault":
+                # A file AT the vault root (the inbox, the dashboard — #71) is not an add_note
+                # example: add_note writes only under a PARA root, so it never names one.
+                continue
             if stem == folder:
                 produced = m.compose_note_filename("any title", f"x/{folder}", entry=True)
             elif stem.startswith(f"{folder}--"):

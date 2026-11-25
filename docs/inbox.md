@@ -28,9 +28,10 @@ the vault is the user's alone, so they create the file themselves if they want i
 
 ## Not built (yet)
 
-- **No MCP tool.** Claude Desktop cannot append to the inbox. Leaving a message from Desktop or
-  a phone without git would need an `add_inbox_message` tool, which is the obvious next step
-  if the inbox gets used.
+- **No dedicated MCP tool.** Since #71, `second_brain_overview` tells a Desktop client to read
+  the inbox at session start and to delete a handled line with `replace_note` (see
+  [mcp-server.md §3.7](mcp-server.md)). `replace_note` can also append a message, but only as a
+  whole-file edit. An `add_inbox_message` tool stays unbuilt until that proves too clumsy.
 - **No session-start hook.** The read-first rule lives in `CLAUDE.md`, which every session
   loads. A hook would make it mechanical, but it would tie the brain to one agent's hook
   system.

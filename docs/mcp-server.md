@@ -164,6 +164,33 @@ imports nothing optional — not in `mcp_server.py`. CI cannot import that modul
 `mcp` SDK is an optional dependency, so rules left there are checked only by a by-hand tier.
 That tier has drifted twice. Gate 27 covers the rules; `check_mcp_server.py` covers the tool.
 
+### 3.7 The status files — what `second_brain_overview` tells a client to read (task #71, 2026-11-25)
+
+**The overview names the inbox and the dashboard, because search never will.** Both files sit at
+the vault root, outside every PARA root, so neither is embedded. An agent in the repo learns them
+from `CLAUDE.md`. A Desktop client never sees `CLAUDE.md`, so before #71 it never read the inbox
+and answered "what should I work on?" from similarity-ranked search. `get_note` could already
+read both files; the gap was discovery, not access.
+
+| File | The overview's instruction |
+| --- | --- |
+| `vault/inbox.md` | At session start, `get_note(..., with_hash=True)`. Handle each message, then delete its line with `replace_note`. Leave an unhandled one with a reason. |
+| `vault/dashboard-index.md` | For "what is live / what next / where did we leave off", `get_note` it. After a write changes a project, update that row. A row points at a note; it does not copy the checklist. |
+
+- **A missing file is reported `ABSENT`**, not pointed at. An encrypted brain does not get the
+  seeds (`VAULT_SEEDED` skips it), so this is a real case. The overview checks existence only,
+  and stays read-only.
+- **The rule text is a deliberate duplicate of `CLAUDE.md`**, like the note gate (gate 9). The
+  `status-file:<name>` blocks in `CLAUDE.md` are canonical. **Gate 31**
+  (`tools/check_status_files.py`) fails when the server copy differs, and `--sync` rewrites it.
+  Only the MCP-specific steps (which tool to call) live in the server alone. Generating the text
+  at runtime from the brain's `CLAUDE.md` was rejected: the sections also name in-repo commands
+  (`doctor.py`, the post-commit audit) that a Desktop client cannot run.
+- **This reverses #67's "need-to-know" dashboard.** #67 allowed `replace_note` on the dashboard
+  but named it nowhere. Need-to-know turned out to mean never-known.
+- **No new tool.** `get_note` and `replace_note` are enough, and each tool is one more thing a
+  client must remember.
+
 - **`add_glossary_term(term, definition, aliases)`** *(**BUILT** — task #25, 2026-07-14; §3.3).*
   The write path for the **glossary** — define a term, link it across the vault, commit and push.
 - **`list_tags(match)`** *(**BUILT** — task #27, 2026-07-15).* The vault's frontmatter tag

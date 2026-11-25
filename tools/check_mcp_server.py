@@ -640,6 +640,83 @@ async def drive_write(brain: Path, bare: Path, env: dict) -> list[str]:
                 fails.append("a refused replace_note still changed the file — a refusal must "
                              "write nothing at all")
 
+            # --- status files: the inbox and the dashboard (#71) -----------------------------
+            # Neither is embedded, so a Desktop client finds them only if the overview names
+            # them — and must hear that one is ABSENT rather than be pointed at nothing.
+            inbox, dash = "vault/inbox.md", "vault/dashboard-index.md"
+            before = (_git(brain, "status", "--porcelain", env=env).stdout,
+                      _git(brain, "rev-parse", "HEAD", env=env).stdout)
+            ov = await s.call_tool("second_brain_overview", {})
+            ov_text = "".join(_texts(ov))
+            if (_git(brain, "status", "--porcelain", env=env).stdout,
+                    _git(brain, "rev-parse", "HEAD", env=env).stdout) != before:
+                fails.append("second_brain_overview changed the working tree or committed — it "
+                             "must stay read-only")
+            if ov.isError:
+                fails.append(f"second_brain_overview errored: {ov_text[:200]}")
+            for rel, own in ((inbox, f'get_note("{inbox}", with_hash=True)'),
+                             (dash, f'get_note("{dash}")')):
+                if rel not in ov_text or own not in ov_text:
+                    fails.append(f"second_brain_overview does not tell a client to read {rel} "
+                                 f"with its own instruction ({own!r} missing)")
+            if "replace_note" not in ov_text.split("## Status files", 1)[-1].split("## Tools", 1)[0]:
+                fails.append("the overview's Status files section never says how to delete a "
+                             "handled inbox line (replace_note)")
+            for rel in (inbox, dash):
+                got = await s.call_tool("get_note", {"source_file": rel})
+                want = (brain / rel).read_text(encoding="utf-8")
+                if got.isError or "".join(_texts(got)) != want:
+                    fails.append(f"get_note did not return {rel} byte for byte")
+
+            # Delete ONE handled inbox line with the hash from get_note(..., with_hash=True).
+            ib = brain / inbox
+            msgs = "- 2026-11-25: file the article as a note\n- 2026-11-25: check the permit\n"
+            ib.write_text(ib.read_text(encoding="utf-8").rstrip("\n") + "\n" + msgs,
+                          encoding="utf-8")
+            _git(brain, "add", "--", inbox, env=env)
+            _git(brain, "commit", "-q", "-m", "inbox: two messages", env=env)
+            tok = _json.loads("".join(_texts(await s.call_tool(
+                "get_note", {"source_file": inbox, "with_hash": True}))))
+            one_left = tok["content"].replace("- 2026-11-25: file the article as a note\n", "")
+            r = await s.call_tool("replace_note", {"source_file": inbox, "body": one_left,
+                                                   "expected_hash": tok["hash"]})
+            on_disk = ib.read_text(encoding="utf-8")
+            if r.isError or "file the article" in on_disk or "check the permit" not in on_disk:
+                fails.append(f"replace_note did not delete exactly one inbox line: "
+                             f"{' '.join(_texts(r))[:200]}")
+            # The owner adds a message in Obsidian between the read and the write: refuse.
+            tok2 = _json.loads("".join(_texts(await s.call_tool(
+                "get_note", {"source_file": inbox, "with_hash": True}))))
+            owner = tok2["content"] + "- 2026-11-25: added in Obsidian meanwhile\n"
+            ib.write_text(owner, encoding="utf-8")
+            r = await s.call_tool("replace_note", {
+                "source_file": inbox, "expected_hash": tok2["hash"],
+                "body": tok2["content"].replace("- 2026-11-25: check the permit\n", "")})
+            if not r.isError or ib.read_text(encoding="utf-8") != owner:
+                fails.append("replace_note deleted an inbox line although the inbox changed "
+                             "after the read — the owner's new message would be lost")
+            _git(brain, "checkout", "-q", "--", inbox, env=env)
+
+            # A brain without one of the files: the overview reports it absent and still works.
+            for rel in (inbox, dash):
+                f, aside = brain / rel, brain / (rel + ".aside")
+                f.rename(aside)
+                try:
+                    ov = await s.call_tool("second_brain_overview", {})
+                    sect = ("".join(_texts(ov)).split("## Status files", 1)[-1]
+                            .split("## Tools", 1)[0])
+                    inbox_part, _, dash_part = sect.partition("DASHBOARD — ")
+                    part = inbox_part if rel == inbox else dash_part
+                    if ov.isError or "ABSENT" not in part:
+                        fails.append(f"with {rel} missing, the overview did not report it "
+                                     f"absent: {''.join(_texts(ov))[:160]}")
+                    other = dash if rel == inbox else inbox
+                    if f'get_note("{other}' not in sect:
+                        fails.append(f"with {rel} missing, the overview also dropped the "
+                                     f"instruction for {other}")
+                finally:
+                    aside.rename(f)
+
             # --- the multi-client case: the remote moved ahead, so rebase and retry ---------
             peer = brain.parent / "peer"
             subprocess.run(["git", "clone", "-q", str(bare), str(peer)], check=True)
@@ -860,6 +937,10 @@ def main() -> int:
         print("  ok    replace_note edits an existing note, refuses a stale token, a missing "
               "file, a non-editable target and a malformed fence, and writes nothing when it "
               "refuses")
+        print("  ok    status files: the overview names vault/inbox.md and "
+              "vault/dashboard-index.md with one instruction each, get_note returns both, "
+              "replace_note deletes one inbox line and refuses after an owner edit, and a "
+              "missing file is reported ABSENT")
         print("  ok    add_note recovers from a non-fast-forward push (rebase + retry — the "
               "multi-client case)")
         print("  ok    list_vault browses the PARA roots; get_note_template returns the vault "

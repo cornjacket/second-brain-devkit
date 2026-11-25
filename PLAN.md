@@ -2323,7 +2323,7 @@ has no feedback loop because it never touches retrieval.
             re-embed.
       Related: #49 (encryption drops non-`.md` vault files).
 
-## Claude Desktop never learns about the inbox or the dashboard (task #71, in progress, surfaced 2026-11-25)
+## Claude Desktop never learns about the inbox or the dashboard (task #71, BUILT 2026-11-25, rollout pending)
 - [~] **Name `vault/inbox.md` and `vault/dashboard-index.md` in the MCP interface.** An agent in
       the repo learns both files from `CLAUDE.md`. An MCP client never sees `CLAUDE.md`, and the
       server names neither file, not even in `second_brain_overview`. `get_note` already reads
@@ -2356,10 +2356,30 @@ has no feedback loop because it never touches retrieval.
       overview now says the file is absent, which is the required behaviour.
       Not changed: neither file is embedded or searchable; the overview still writes nothing;
       no new tool.
-      - [ ] Prototype in the live golden, vendor, rebuild `template/`.
-      - [ ] Drift gate, mutation-tested; MCP-tier assertions for the overview, `get_note`,
-            `replace_note` on one inbox line, and the absent case.
-      - [ ] Full `tools/ci.py` green.
+      - [x] Built in the vendored golden (`tests/golden/`) and `template/` rebuilt. **The live
+            golden (`../second-brain-test/`) is NOT updated.** This session was not allowed to
+            change other repos, so the change was prototyped there, saved as a patch, and the
+            golden restored to clean. **Apply the patch to the live golden before the next
+            `vendor_golden.py`**, or vendoring reverts the feature (gates 30 and 31 would then
+            fail, so the loss cannot be silent). The patch is in the git-ignored
+            `sandbox/task71-live-golden.patch`; `git diff` of `tests/golden/` in this task's
+            commit carries the same change.
+      - [x] Gate 31, `tools/check_status_files.py`: compares each `CLAUDE.md` `status-file`
+            block with its server copy (read by `ast`, no `mcp` import). It runs its own
+            negative control (a one-sided `CLAUDE.md` edit must fail). Mutation-tested by hand:
+            a server-only edit and a missing marker both fail.
+      - [x] MCP tier (gate 30) gained: the overview names both files with their own
+            instruction and changes neither tree nor HEAD; `get_note` returns both byte for
+            byte; `replace_note` deletes exactly one inbox line and refuses after an owner edit
+            between read and write; with either file moved away the overview says `ABSENT` and
+            keeps the other instruction. Mutation-tested: forcing "present" fails 2 assertions,
+            dropping the section fails 6.
+      - [x] Full `tools/ci.py` green: **31/31**, no dependency skips (local, mcp 1.x). The first
+            run failed gate 23: it reads every `.md` path in any tool description as an
+            `add_note` filename example, and the new `get_note` sentence names two vault-root
+            files. The gate now skips a file directly under `vault/`, which `add_note` can never
+            create.
+      - [ ] Roll out to the two real brains with `update_brain.py` (owner/leader, after push).
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed
