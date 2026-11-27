@@ -2381,6 +2381,19 @@ has no feedback loop because it never touches retrieval.
             create.
       - [ ] Roll out to the two real brains with `update_brain.py` (owner/leader, after push).
 
+## The real brains moved into the brain-workspace (task #72, BUILT 2026-11-26)
+- [~] **Make `CLAUDE.md` say where the real brains live now.** Both real brains are now checkouts
+      inside the `brain-workspace` git-workspace, next to this repo: `second-brain/` and
+      `second-brain-encrypt/`. `~/second-brain` and `~/second-brain-encrypt` are symlinks to
+      them, so every client that uses the home path (Claude Desktop, `~/.claude.json`, the
+      `second-brain` skill, Obsidian) still works. The brains moved because they are in active
+      development, and they can move back out later. The `CLAUDE.md` section "The user's real
+      brain is unmanaged on purpose" said the opposite and told agents not to move it.
+      Docs only: the many `~/second-brain` mentions elsewhere stay true through the symlink, so
+      they are not changed.
+      - [x] Rewrite the `CLAUDE.md` section for the new location.
+      - [ ] Close the task (owner/leader).
+
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed
       at all — not encrypted, not in the clear, just gone from the repo.** Two instances, one

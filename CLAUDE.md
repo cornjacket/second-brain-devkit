@@ -181,13 +181,26 @@ Report the brain working only once you've walked the checklist and `doctor.py` i
 not merely because the files generated. If you skipped or couldn't verify an item, say so
 plainly rather than implying the brain is ready.
 
-### The user's real brain is unmanaged on purpose
+### The user's real brains live in the brain-workspace, behind symlinks
 
-`~/second-brain` sits outside every git-workspace **on purpose**. No leader session covers it,
-and it does not appear in a `make status` sweep. The devkit's `tools/update_brain.py` is how it
-changes. Do not move it into a workspace: its Claude Desktop MCP registration and the
-`second-brain` skill's `query.py` both use its absolute path, so a move breaks both. A sweep
-would add little anyway — the brain commits on every write through its own pre-commit hook.
+The real brains are checkouts inside the `brain-workspace` git-workspace, next to this repo.
+The home paths are symlinks to them:
+
+| Home path (what clients use) | Checkout (where the files are) |
+| --- | --- |
+| `~/second-brain` | `/Users/david/src/github.com/cornjacket/brain-workspace/second-brain` |
+| `~/second-brain-encrypt` | `/Users/david/src/github.com/cornjacket/brain-workspace/second-brain-encrypt` |
+
+- **Why they moved:** the brains are in active development (task #72). They can move back out
+  of the workspace later.
+- **Clients still use the home path.** Claude Desktop's MCP registration, `~/.claude.json`, the
+  `second-brain` skill's `query.py`, and Obsidian all name `~/second-brain`. Keep the symlinks.
+  If a brain moves again, point the symlink at the new checkout; do not change the clients.
+- **The workspace registers them but does not track them.** In `.workspace/repos.yml` both have
+  `enabled: false` and `inject_kernel: false`: the daily status run skips them, and no
+  commit-discipline block is injected into their `CLAUDE.md`.
+- **The devkit's `tools/update_brain.py` is still how a brain changes.** A status sweep would
+  add little anyway — a brain commits on every write through its own pre-commit hook.
 
 ## Commit & working style (devkit-owned)
 
