@@ -27,11 +27,14 @@ Open work only. Each line points at the section that owns it; the detail lives t
 6. **#71 — make Claude Desktop aware of the inbox and the dashboard.** The MCP server names
    neither file, so a Desktop client never reads the inbox and answers status questions from
    search.
-7. **Human passes still owed:** the Desktop e2e suites (#33, #35) and the pure-client
+7. **#73 — `replace_note` claims a re-embed for a file outside the PARA roots.** Since #71
+   this false line appears on every inbox and dashboard edit from Desktop. Open question:
+   should MCP writes keep pushing?
+8. **Human passes still owed:** the Desktop e2e suites (#33, #35) and the pure-client
    cross-session test (#36); the review of the #28 partial-commit fix (§6 of
    [docs/partial-commit-index-poisoning.md](docs/partial-commit-index-poisoning.md)); the
    glossary tail (#19, needs an Obsidian window).
-8. **Backlog, unscheduled:** #43 usage log, #44 spaced resurfacing, #54 stable graph view, #8b
+9. **Backlog, unscheduled:** #43 usage log, #44 spaced resurfacing, #54 stable graph view, #8b
    auto-link calibration, #12 feature toggles + ablation, #14 Medium post, #11 project rename,
    OQ-5 writer lock, G4 lifecycle, big-brain roadmap.
 
@@ -2381,8 +2384,8 @@ has no feedback loop because it never touches retrieval.
             create.
       - [ ] Roll out to the two real brains with `update_brain.py` (owner/leader, after push).
 
-## The real brains moved into the brain-workspace (task #72, BUILT 2026-11-26)
-- [~] **Make `CLAUDE.md` say where the real brains live now.** Both real brains are now checkouts
+## The real brains moved into the brain-workspace (task #72, DONE 2026-11-27)
+- [x] **Make `CLAUDE.md` say where the real brains live now.** Both real brains are now checkouts
       inside the `brain-workspace` git-workspace, next to this repo: `second-brain/` and
       `second-brain-encrypt/`. `~/second-brain` and `~/second-brain-encrypt` are symlinks to
       them, so every client that uses the home path (Claude Desktop, `~/.claude.json`, the
@@ -2392,7 +2395,27 @@ has no feedback loop because it never touches retrieval.
       Docs only: the many `~/second-brain` mentions elsewhere stay true through the symlink, so
       they are not changed.
       - [x] Rewrite the `CLAUDE.md` section for the new location.
-      - [ ] Close the task (owner/leader).
+      - [x] Close the task (owner approved 2026-11-27).
+
+## `replace_note` claims a re-embed for a file it never embeds (task #73, backlog, surfaced 2026-11-27)
+- [ ] **Make `replace_note` report the embedding truthfully for a file outside the PARA roots.**
+      `replace_note` ends every reply with fixed text: "re-embedded by the pre-commit hook, so
+      the new text is searchable now" (`scripts/mcp_server.py`, around line 1026). The text is
+      false for a file outside the PARA roots, because the hook embeds only PARA notes.
+      **Why it matters now.** Since #71, Claude Desktop edits `vault/inbox.md` and
+      `vault/dashboard-index.md` with `replace_note`. Both files are outside the PARA roots, so
+      the false line now appears on every inbox cleanup and every dashboard update. One Desktop
+      client already warned the owner that the hook "may be indexing more than intended".
+      **Requirement.**
+      - [ ] For a PARA note, report "re-embedded".
+      - [ ] For any other file, report "not embedded, outside the PARA roots, by design".
+      - [ ] Add a test for each case. Prototype in the golden first.
+      **Open question — not decided.** `replace_note` and `add_note` push to the remote at once
+      (`_push`). Repo sessions leave pushing to the owner. Should MCP writes keep pushing?
+      **Source.** The owner's proposal on MCP status files (2026-11-27): requirement 6 and
+      findings 3 and 4. The proposal file is not kept; this task holds its facts.
+      Related: #70 (on an encrypted brain the same "re-embedded" line is false for a PARA note
+      too, so the two fixes touch the same message).
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed
