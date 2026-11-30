@@ -431,38 +431,46 @@ def step_status_files() -> bool:
     return _run([PY, str(TOOLS / "check_status_files.py")])
 
 
+def step_pdf_inbox() -> bool:
+    # Git never tracks an empty folder and the PDFs in vault/pdf-inbox are ignored, so nothing
+    # carried the PDF source folder into a brain or a clone (#74). A tracked placeholder does,
+    # delivered like the dashboard: generated, and seeded into an older brain by update_brain.
+    return _run([PY, str(TOOLS / "check_pdf_inbox.py")])
+
+
 STEPS = [
-    ("1/31 manifest partition", step_partition),
-    ("2/31 template in sync with golden", step_template_in_sync),
-    ("3/31 emitted scripts compile", step_py_compile),
-    ("4/31 autolink emits Obsidian-graphable frontmatter", step_autolink_format),
-    ("5/31 Mode-A harness (generate + guard + self-test + diff)", step_mode_a),
-    ("6/31 Mode-B smoke (create_second_brain ≡ Mode-A)", step_mode_b_smoke),
-    ("7/31 remote-sync (--remote connect/push/clone, bare repo)", step_remote_sync),
-    ("8/31 README managed block (update_brain splices, preserves user space)", step_readme_block),
-    ("9/31 note-gate in sync (CLAUDE.md == note template)", step_note_gate),
-    ("10/31 config matrix (every toggle exercised off its default)", step_config_matrix),
-    ("11/31 doctor detects a stale embedding (and --repair fixes it)", step_doctor_stale),
-    ("12/31 hang-safety (embedder timeout + non-interactive git)", step_hang_safety),
-    ("13/31 tag hygiene (emitted detector correct + lint CLI wires up)", step_tag_lint),
-    ("14/31 pdf ingestion (emitted chunk/extract/cache/search/ingest/mcp suite)", step_pdf),
-    ("15/31 embed-excluded block (no-embed cut from both view and hash)", step_embed_excluded),
-    ("16/31 upgraded brain receives its docs (CLAUDE.md block + --adopt)", step_claude_block),
-    ("17/31 encryption (mechanism + a commit path that does not go blind)", step_encryption),
-    ("18/31 content classification (every .md is content or machinery)", step_classification),
-    ("19/31 encrypted round-trip (push, destroy, clone, decrypt, search)", step_encrypted_roundtrip),
-    ("20/31 embed opt-out (embed: false excludes, retracts, and fails open)", step_embed_opt_out),
-    ("21/31 note moves (archiving a note keeps it in the brain)", step_note_move),
-    ("22/31 a committed note is searchable, in both modes", step_commit_indexes),
-    ("23/31 asset colocation (nested note + sibling asset, unique names)", step_asset_colocation),
-    ("24/31 lexical-only fence (out of the vector, in keyword search)", step_lexical_fence),
-    ("25/31 dashboard index (seeded once, never overwritten)", step_dashboard_index),
-    ("26/31 doc coverage (a shipped feature is named in the README)", step_doc_coverage),
-    ("27/31 encrypted upgrade (the vault stays ignored, nothing in the clear)", step_encrypted_upgrade),
-    ("28/31 inbox (seeded once, never overwritten, read first, counted)", step_inbox),
-    ("29/31 note edit (a stale write cannot pass the token)", step_note_edit),
-    ("30/31 MCP tier (drive the emitted stdio server with a real client)", step_mcp_tier),
-    ("31/31 status files in sync (CLAUDE.md == MCP overview: inbox, dashboard)", step_status_files),
+    ("1/32 manifest partition", step_partition),
+    ("2/32 template in sync with golden", step_template_in_sync),
+    ("3/32 emitted scripts compile", step_py_compile),
+    ("4/32 autolink emits Obsidian-graphable frontmatter", step_autolink_format),
+    ("5/32 Mode-A harness (generate + guard + self-test + diff)", step_mode_a),
+    ("6/32 Mode-B smoke (create_second_brain ≡ Mode-A)", step_mode_b_smoke),
+    ("7/32 remote-sync (--remote connect/push/clone, bare repo)", step_remote_sync),
+    ("8/32 README managed block (update_brain splices, preserves user space)", step_readme_block),
+    ("9/32 note-gate in sync (CLAUDE.md == note template)", step_note_gate),
+    ("10/32 config matrix (every toggle exercised off its default)", step_config_matrix),
+    ("11/32 doctor detects a stale embedding (and --repair fixes it)", step_doctor_stale),
+    ("12/32 hang-safety (embedder timeout + non-interactive git)", step_hang_safety),
+    ("13/32 tag hygiene (emitted detector correct + lint CLI wires up)", step_tag_lint),
+    ("14/32 pdf ingestion (emitted chunk/extract/cache/search/ingest/mcp suite)", step_pdf),
+    ("15/32 embed-excluded block (no-embed cut from both view and hash)", step_embed_excluded),
+    ("16/32 upgraded brain receives its docs (CLAUDE.md block + --adopt)", step_claude_block),
+    ("17/32 encryption (mechanism + a commit path that does not go blind)", step_encryption),
+    ("18/32 content classification (every .md is content or machinery)", step_classification),
+    ("19/32 encrypted round-trip (push, destroy, clone, decrypt, search)", step_encrypted_roundtrip),
+    ("20/32 embed opt-out (embed: false excludes, retracts, and fails open)", step_embed_opt_out),
+    ("21/32 note moves (archiving a note keeps it in the brain)", step_note_move),
+    ("22/32 a committed note is searchable, in both modes", step_commit_indexes),
+    ("23/32 asset colocation (nested note + sibling asset, unique names)", step_asset_colocation),
+    ("24/32 lexical-only fence (out of the vector, in keyword search)", step_lexical_fence),
+    ("25/32 dashboard index (seeded once, never overwritten)", step_dashboard_index),
+    ("26/32 doc coverage (a shipped feature is named in the README)", step_doc_coverage),
+    ("27/32 encrypted upgrade (the vault stays ignored, nothing in the clear)", step_encrypted_upgrade),
+    ("28/32 inbox (seeded once, never overwritten, read first, counted)", step_inbox),
+    ("29/32 note edit (a stale write cannot pass the token)", step_note_edit),
+    ("30/32 MCP tier (drive the emitted stdio server with a real client)", step_mcp_tier),
+    ("31/32 status files in sync (CLAUDE.md == MCP overview: inbox, dashboard)", step_status_files),
+    ("32/32 PDF inbox (generated, carried by a clone, seeded into an older brain)", step_pdf_inbox),
 ]
 
 
@@ -473,7 +481,7 @@ def main() -> int:
     steps = STEPS
     if IN_CI:
         print("CI=true — a gate that skips for a missing package FAILS")
-        steps = [("0/31 optional packages installed (CI only)", step_ci_dependencies), *STEPS]
+        steps = [("0/32 optional packages installed (CI only)", step_ci_dependencies), *STEPS]
     for name, fn in steps:
         print(f"\n=== {name} ===")
         ok = fn()

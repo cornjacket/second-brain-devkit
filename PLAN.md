@@ -16,6 +16,7 @@ Open work only. Each line points at the section that owns it; the detail lives t
 
 0. **#74 — HIGH PRIORITY: a brain must have its PDF inbox without a manual `mkdir`.** The live
    brain has no `vault/pdf-inbox`, so `add_pdf` cannot work until the owner creates it by hand.
+   Built (tracked placeholder, `VAULT_SEEDED`); rollout pending.
 1. **#69 — port `mcp_server.py` to the mcp 2.x API** and lift the `<2` pin.
 2. **#49 — encrypted brains drop every non-`.md` vault file.** Instance A is live in shipped
    brains and is a one-line fix (`!/vault/templates/not-a-note.md`). Instance B blocks assets on
@@ -2419,7 +2420,7 @@ has no feedback loop because it never touches retrieval.
       Related: #70 (on an encrypted brain the same "re-embedded" line is false for a PARA note
       too, so the two fixes touch the same message).
 
-## A brain has no PDF inbox until its owner creates one (task #74, HIGH PRIORITY, surfaced 2026-11-30)
+## A brain has no PDF inbox until its owner creates one (task #74, HIGH PRIORITY, surfaced 2026-11-30) → [docs/pdf-ingestion.md §3.3](docs/pdf-ingestion.md)
 - [~] **Make sure every brain has its configured PDF inbox, with no manual `mkdir`.**
       `vault/pdf-inbox` is the configured PDF source folder (`[pdf] inbox_dirs`), but the live
       brain (`brain-workspace/second-brain`) does not have it. On 2026-11-30 MCP
@@ -2428,35 +2429,46 @@ has no feedback loop because it never touches retrieval.
       **Three cases must hold:** a new brain, a brain after `update_brain.py`, and a fresh clone.
       Git does not track an empty folder, and the PDFs in it are git-ignored, so a clone never
       carries the folder.
-      **Decision: create it at runtime, in the brain, idempotently.** A new helper,
-      `add_pdf.ensure_brain_inboxes()`, makes each configured source folder that is relative
-      and resolves inside the brain (`mkdir -p`). It never creates an absolute or `~` entry
-      (for example `~/Downloads`): that folder belongs to the user, not the brain. Callers: MCP
-      server start, `list_inbox_pdfs`, `add_pdf_guided`, `add_pdf.py list`, and `doctor.py` (the
-      readiness check that the README checklist runs after create, update and clone).
-      Options rejected:
-      - *Tracked placeholder* (`vault/pdf-inbox/.gitkeep` plus a gitignore exception). It fixes
-        new brains and plain clones, but not an encrypted brain: there the vault is git-ignored
-        and only `.md` notes reach `enc/` (#49), so a clone still has no folder. It also follows
-        only the default name; a brain that set its own `inbox_dirs` gets nothing.
-      - *Seed in `update_brain.py` and brain creation.* Does not fix a fresh clone, and
-        `update_brain.py` skips the vault of an encrypted brain on purpose (`VAULT_SEEDED`).
-      Runtime creation covers all three cases, encrypted brains included, with no change to
-      `.gitignore`: `/vault/**/*.pdf` still keeps every PDF in the folder out of git, and git
-      ignores the empty folder itself.
-      - [x] Build in the vendored golden (`tests/golden/`), rebuild `template/`. The live golden
-            (`../second-brain-test/`) is NOT changed (other repos are out of scope): the change
-            is saved as `sandbox/task74-live-golden.patch`. **Apply it to the live golden before
-            the next `vendor_golden.py`**, or vendoring reverts the fix.
-      - [x] Tests, all run by gate 14 (`tools/check_pdf.py`): `test_add_pdf.py` (creates a
-            relative entry, idempotent, never creates an absolute or escaping entry);
-            `test_doctor_pdf.py` (doctor creates a missing inbox and reports no problem);
-            `test_mcp_pdf.py` (`list_inbox_pdfs` reports the brain's own inbox as existing).
-            Mutation-tested: with the `mkdir` removed, all three fail.
-      - [x] Full `tools/ci.py` green: **31/31**.
-      - [ ] Roll out: apply the patch to the live golden, then `update_brain.py` on
-            `second-brain` and `second-brain-encrypt`, then restart the MCP server (Claude
-            Desktop) so the new server code runs.
+      **Approach: a tracked placeholder, `vault/pdf-inbox/.gitkeep`, delivered as `VAULT_SEEDED`.**
+      The generator emits it (`seeds/pdf-inbox/.gitkeep`, copied by `seed_vault.py`), and
+      `update_brain.py` creates it on an existing brain if absent and never overwrites it. Being
+      tracked, it reaches every clone. `.gitignore` is unchanged: `/vault/**/*.pdf` still ignores
+      every PDF in the folder and does not match `.gitkeep`.
+      **Why.** Owner decision (2026-11-30): creating folders is the job of the generator and
+      `update_brain.py`, not the MCP server, `doctor.py` or `add_pdf.py`. `VAULT_SEEDED` is the
+      precedent for this exact need (#56 dashboard, #64 message inbox): create if absent, the
+      user's forever after. `doctor.py` keeps its read-only "PDF source folder absent" report.
+      **Withdrawn first build (c2d2cc1).** It created the folder at runtime
+      (`ensure_brain_inboxes()`, called from the MCP server, `add_pdf.py list` and `doctor.py`).
+      The follow-up commit removes it and its tests.
+      **Limitation: encrypted brains are out of scope** (owner decision). `update_brain.py` skips
+      every `VAULT_SEEDED` file on an encrypted brain, and that vault never reaches git as plain
+      files (#49), so `second-brain-encrypt` and its clones still need a manual
+      `mkdir vault/pdf-inbox`. The encrypted path is unchanged.
+      - [x] Built in the vendored golden (`tests/golden/`): `seeds/pdf-inbox/.gitkeep`,
+            `vault/pdf-inbox/.gitkeep`, README note. `emit-manifest.toml` and
+            `update_brain.VAULT_SEEDED` gained the entry; `template/` rebuilt.
+      - [x] Gate 32, `tools/check_pdf_inbox.py`: a generated brain commits the placeholder and
+            ignores a PDF beside it; a clone has the folder; `update_brain.py` delivers and
+            commits it to a brain that lacks it, and plans nothing once it exists; `doctor.py`
+            reports a missing inbox and does not create it. Mutation-tested: dropping the
+            `VAULT_SEEDED` entry fails 2 assertions; a gitignore rule swallowing the folder
+            fails 3. `test_pdf_gitignore.py` gained a placeholder case, and its missing
+            `__main__` block was added: gate 14 runs suites as scripts, so the file had run
+            zero tests since #39.
+      - [x] Full `tools/ci.py` green: **32/32**.
+      - [ ] **Rollout, in order:**
+            1. Apply `sandbox/task74-live-golden.patch` to `../second-brain-test` (from its HEAD
+               3470613, which has the withdrawn approach) and commit it, before the next
+               `vendor_golden.py`. The patch also adds `vault/pdf-inbox/.gitkeep` there.
+            2. Push the devkit.
+            3. `update_brain.py --apply` on `second-brain`: it creates and commits
+               `vault/pdf-inbox/.gitkeep`.
+            4. `second-brain-encrypt`: `update_brain.py` skips the placeholder. Nothing to do
+               there today: the folder already exists (made by hand, checked 2026-11-30), but a
+               new clone of it needs the `mkdir` again.
+            Neither real brain ever received the withdrawn runtime code (checked 2026-11-30;
+            3470613 is in the live golden only), so no MCP restart is needed to undo it.
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed

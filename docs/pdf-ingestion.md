@@ -168,30 +168,30 @@ working exactly as before. Migrating is a hand step: change that one line, then 
 (`git mv` is not needed — the folder is untracked). That is the preserve rule doing its job, not
 a gap: the config is the user's, and a silent rewrite of it is the thing the rule exists to stop.
 
-### 3.3 The brain creates its own PDF inbox (task #74, 2026-11-30)
+### 3.3 Every brain ships its PDF inbox as a tracked placeholder (task #74, 2026-11-30)
 
-**Git cannot carry `vault/pdf-inbox`, so the brain creates it at runtime.** Git never tracks an
-empty folder, and `/vault/**/*.pdf` ignores every PDF in it. So a new brain, an upgraded brain and
-a fresh clone all lacked the folder. The live brain showed it: `list_inbox_pdfs` reported
+**`vault/pdf-inbox/.gitkeep` carries the PDF source folder into every brain and every clone.**
+Git never tracks an empty folder, and `/vault/**/*.pdf` ignores every PDF in it. So before #74
+nothing delivered the folder: the live brain had none, `list_inbox_pdfs` reported
 `"exists": false`, and `add_pdf` could not work until the owner ran `mkdir`.
 
-`add_pdf.ensure_brain_inboxes()` creates each configured source folder that is relative and
-resolves inside the brain. It never creates an absolute or `~` entry: that folder belongs to the
-user. It is idempotent and never raises. Callers:
+The placeholder is delivered like the dashboard and the message inbox (`VAULT_SEEDED`, #56/#64):
+- **A new brain:** `seeds/pdf-inbox/.gitkeep` is copied to the vault by `seed_vault.py`, so the
+  generator emits it and the first commit tracks it.
+- **An existing brain:** `update_brain.py` creates it if absent and never overwrites it.
+- **A clone:** has the folder, because the placeholder is tracked.
 
-| Caller | Why there |
-| --- | --- |
-| MCP server start | The folder exists before a Desktop client asks, and before the owner opens Finder. |
-| `list_inbox_pdfs`, `add_pdf_guided` | A long-running server still recovers a folder deleted under it. |
-| `add_pdf.py list` | The CLI front door. |
-| `doctor.py` | The readiness check the README runs after create, update and clone. |
+`.gitignore` needs no change: `.gitkeep` is not a PDF, so the existing `/vault/**/*.pdf` rule
+keeps every PDF ignored and the placeholder tracked. Gate 32 (`tools/check_pdf_inbox.py`) pins
+all of this.
 
-Two options were rejected:
-- **A tracked placeholder** (`vault/pdf-inbox/.gitkeep` and a gitignore exception). An encrypted
-  brain commits only `.md` notes, as `enc/` blobs, so its clone still lacks the folder (#49). It
-  also covers only the default name, not an owner's own `inbox_dirs`.
-- **Seeding in `update_brain.py` and brain creation.** It does not fix a fresh clone, and
-  `update_brain.py` does not write into an encrypted brain's vault.
+**Creating folders is the generator's and the updater's job, not the runtime's** (owner decision,
+2026-11-30). The first #74 build created the folder from the MCP server, `add_pdf.py` and
+`doctor.py`; it was withdrawn. `doctor.py` only reports a missing source folder.
+
+**Limitation: an encrypted brain does not get it.** `update_brain.py` skips every `VAULT_SEEDED`
+file on an encrypted brain, and that vault never reaches git as plain files (only `.md` notes, as
+`enc/` blobs; see #49). The owner of an encrypted brain creates the folder by hand, once per clone.
 
 ## 4. Architecture — the bolt-on schema
 
