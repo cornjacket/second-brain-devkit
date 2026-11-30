@@ -14,6 +14,8 @@ Status: `[x]` done & committed · `[~]` in progress · `[ ]` not started
 
 Open work only. Each line points at the section that owns it; the detail lives there.
 
+0. **#74 — HIGH PRIORITY: a brain must have its PDF inbox without a manual `mkdir`.** The live
+   brain has no `vault/pdf-inbox`, so `add_pdf` cannot work until the owner creates it by hand.
 1. **#69 — port `mcp_server.py` to the mcp 2.x API** and lift the `<2` pin.
 2. **#49 — encrypted brains drop every non-`.md` vault file.** Instance A is live in shipped
    brains and is a one-line fix (`!/vault/templates/not-a-note.md`). Instance B blocks assets on
@@ -2416,6 +2418,45 @@ has no feedback loop because it never touches retrieval.
       findings 3 and 4. The proposal file is not kept; this task holds its facts.
       Related: #70 (on an encrypted brain the same "re-embedded" line is false for a PARA note
       too, so the two fixes touch the same message).
+
+## A brain has no PDF inbox until its owner creates one (task #74, HIGH PRIORITY, surfaced 2026-11-30)
+- [~] **Make sure every brain has its configured PDF inbox, with no manual `mkdir`.**
+      `vault/pdf-inbox` is the configured PDF source folder (`[pdf] inbox_dirs`), but the live
+      brain (`brain-workspace/second-brain`) does not have it. On 2026-11-30 MCP
+      `list_inbox_pdfs` returned `{"folder": ".../second-brain/vault/pdf-inbox", "exists": false,
+      "readable": false}`, so the owner must create it by hand before `add_pdf` can work.
+      **Three cases must hold:** a new brain, a brain after `update_brain.py`, and a fresh clone.
+      Git does not track an empty folder, and the PDFs in it are git-ignored, so a clone never
+      carries the folder.
+      **Decision: create it at runtime, in the brain, idempotently.** A new helper,
+      `add_pdf.ensure_brain_inboxes()`, makes each configured source folder that is relative
+      and resolves inside the brain (`mkdir -p`). It never creates an absolute or `~` entry
+      (for example `~/Downloads`): that folder belongs to the user, not the brain. Callers: MCP
+      server start, `list_inbox_pdfs`, `add_pdf_guided`, `add_pdf.py list`, and `doctor.py` (the
+      readiness check that the README checklist runs after create, update and clone).
+      Options rejected:
+      - *Tracked placeholder* (`vault/pdf-inbox/.gitkeep` plus a gitignore exception). It fixes
+        new brains and plain clones, but not an encrypted brain: there the vault is git-ignored
+        and only `.md` notes reach `enc/` (#49), so a clone still has no folder. It also follows
+        only the default name; a brain that set its own `inbox_dirs` gets nothing.
+      - *Seed in `update_brain.py` and brain creation.* Does not fix a fresh clone, and
+        `update_brain.py` skips the vault of an encrypted brain on purpose (`VAULT_SEEDED`).
+      Runtime creation covers all three cases, encrypted brains included, with no change to
+      `.gitignore`: `/vault/**/*.pdf` still keeps every PDF in the folder out of git, and git
+      ignores the empty folder itself.
+      - [x] Build in the vendored golden (`tests/golden/`), rebuild `template/`. The live golden
+            (`../second-brain-test/`) is NOT changed (other repos are out of scope): the change
+            is saved as `sandbox/task74-live-golden.patch`. **Apply it to the live golden before
+            the next `vendor_golden.py`**, or vendoring reverts the fix.
+      - [x] Tests, all run by gate 14 (`tools/check_pdf.py`): `test_add_pdf.py` (creates a
+            relative entry, idempotent, never creates an absolute or escaping entry);
+            `test_doctor_pdf.py` (doctor creates a missing inbox and reports no problem);
+            `test_mcp_pdf.py` (`list_inbox_pdfs` reports the brain's own inbox as existing).
+            Mutation-tested: with the `mkdir` removed, all three fail.
+      - [x] Full `tools/ci.py` green: **31/31**.
+      - [ ] Roll out: apply the patch to the live golden, then `update_brain.py` on
+            `second-brain` and `second-brain-encrypt`, then restart the MCP server (Claude
+            Desktop) so the new server code runs.
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed

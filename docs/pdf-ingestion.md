@@ -168,6 +168,31 @@ working exactly as before. Migrating is a hand step: change that one line, then 
 (`git mv` is not needed — the folder is untracked). That is the preserve rule doing its job, not
 a gap: the config is the user's, and a silent rewrite of it is the thing the rule exists to stop.
 
+### 3.3 The brain creates its own PDF inbox (task #74, 2026-11-30)
+
+**Git cannot carry `vault/pdf-inbox`, so the brain creates it at runtime.** Git never tracks an
+empty folder, and `/vault/**/*.pdf` ignores every PDF in it. So a new brain, an upgraded brain and
+a fresh clone all lacked the folder. The live brain showed it: `list_inbox_pdfs` reported
+`"exists": false`, and `add_pdf` could not work until the owner ran `mkdir`.
+
+`add_pdf.ensure_brain_inboxes()` creates each configured source folder that is relative and
+resolves inside the brain. It never creates an absolute or `~` entry: that folder belongs to the
+user. It is idempotent and never raises. Callers:
+
+| Caller | Why there |
+| --- | --- |
+| MCP server start | The folder exists before a Desktop client asks, and before the owner opens Finder. |
+| `list_inbox_pdfs`, `add_pdf_guided` | A long-running server still recovers a folder deleted under it. |
+| `add_pdf.py list` | The CLI front door. |
+| `doctor.py` | The readiness check the README runs after create, update and clone. |
+
+Two options were rejected:
+- **A tracked placeholder** (`vault/pdf-inbox/.gitkeep` and a gitignore exception). An encrypted
+  brain commits only `.md` notes, as `enc/` blobs, so its clone still lacks the folder (#49). It
+  also covers only the default name, not an owner's own `inbox_dirs`.
+- **Seeding in `update_brain.py` and brain creation.** It does not fix a fresh clone, and
+  `update_brain.py` does not write into an encrypted brain's vault.
+
 ## 4. Architecture — the bolt-on schema
 
 The whole design is one picture: the PDF side **mirrors the note side, but at *chunk* grain**, and
