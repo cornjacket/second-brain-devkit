@@ -14,9 +14,6 @@ Status: `[x]` done & committed · `[~]` in progress · `[ ]` not started
 
 Open work only. Each line points at the section that owns it; the detail lives there.
 
-0. **#75 — HIGH PRIORITY: every commit deletes every PDF sidecar.** The pre-commit prune reads
-   a PDF sidecar as the sidecar of a note that does not exist. A `hydrate_cache` then drops
-   every PDF from search. Fix built; rollout pending.
 1. **#76 — `doctor` cannot see or repair a vault PDF with no search data.** Report it, and
    rebuild its sidecar and cache rows with `--repair`. Found while cleaning up after #75.
 2. **#69 — port `mcp_server.py` to the mcp 2.x API** and lift the `<2` pin.
@@ -2472,8 +2469,8 @@ has no feedback loop because it never touches retrieval.
             3470613 is in the live golden only), so no MCP restart was needed to undo it.
       - [x] Close the task (owner approved 2026-11-30).
 
-## Every commit deletes every PDF sidecar (task #75, HIGH PRIORITY, surfaced 2026-11-30)
-- [~] **Make the pre-commit prune keep a PDF sidecar while its PDF exists.**
+## Every commit deletes every PDF sidecar (task #75, DONE 2026-11-30)
+- [x] **Make the pre-commit prune keep a PDF sidecar while its PDF exists.**
       `prune_orphan_sidecars()` in `scripts/embed_staged.py` maps every `.X.embed.json` to a
       note `X.md`. A PDF sidecar is named for the full filename, `.X.pdf.embed.json`, so the
       prune looked for a note `X.pdf.md`, found none, and deleted the sidecar. It runs on every
@@ -2502,18 +2499,16 @@ has no feedback loop because it never touches retrieval.
             passages, and a commit after the PDF is deleted prunes the sidecar. It failed on
             the old code (2 assertions) and passes on the fix.
       - [x] Full `tools/ci.py` green: **32/32**.
-      - [ ] **Rollout:**
-            1. Live golden `../second-brain-test`: apply `sandbox/task75-live-golden.patch`
-               (checked with `git apply --check` against 8a630aa), commit, push. Do this before
-               the next `vendor_golden.py`, or vendoring reverts the fix.
-            2. Devkit: push.
-            3. `second-brain`: from the devkit, `python3 tools/update_brain.py ~/second-brain
-               --apply`, then restart the MCP server (Claude Desktop, Claude Code).
-            4. `second-brain`: re-embed every vault PDF that has no sidecar (see the gap
-               below). **Do not run `doctor --repair` or `hydrate_cache.py` first**: both
-               rebuild the cache from sidecars and drop any PDF without one.
-            5. `second-brain-encrypt`: same `update_brain.py` step. It holds no PDFs today.
-      - [ ] **Gap, not fixed here — needs an owner decision.** No shipped command re-embeds a
+      - [x] **Rollout** (done 2026-11-30):
+            1. Live golden `../second-brain-test`: the patch is committed as 476c55a and pushed.
+            2. Devkit: 2c3c985 is pushed.
+            3. `second-brain`: `update_brain.py --apply` brought it to 2c3c985 (5194a07, pushed).
+            4. `second-brain`: a one-off command re-embedded every vault PDF with no sidecar.
+               All three PDFs are now searchable: Agent Quality (23 passages), The New SDLC
+               Vibe Coding (22), and the stats-161-prep textbook summary (30). A later note
+               commit (8a41282) kept all three sidecars, so the fix works in the live brain.
+            5. `second-brain-encrypt`: skipped by owner decision. It holds no PDFs today.
+      - [x] **Gap, not fixed here — moved to #76.** No shipped command re-embeds a
             PDF that is already in the vault, and `doctor` does not report a vault PDF with no
             sidecar (it walks sidecars only). `add_pdf` refuses an existing destination, and
             `doctor --repair` re-embeds only PDFs that still have a sidecar. On 2026-11-30 the
@@ -2522,6 +2517,8 @@ has no feedback loop because it never touches retrieval.
             `vault/resources/The New SDLC Vibe Coding.pdf`. **Filed as #76** (owner decision
             2026-11-30): `doctor` reports "PDF not embedded (no sidecar)" and `--repair`
             rebuilds it in place.
+            The rollout rebuilt both PDFs with a one-off command (step 4 above).
+      - [x] Close the task (owner approved 2026-11-30).
 
 ## `doctor` cannot see or repair a vault PDF with no search data (task #76, backlog, surfaced 2026-11-30)
 - [ ] **Make `doctor` report a vault PDF with no sidecar, and make `doctor --repair` rebuild it
