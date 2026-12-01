@@ -14,9 +14,6 @@ Status: `[x]` done & committed · `[~]` in progress · `[ ]` not started
 
 Open work only. Each line points at the section that owns it; the detail lives there.
 
-0. **#74 — HIGH PRIORITY: a brain must have its PDF inbox without a manual `mkdir`.** The live
-   brain has no `vault/pdf-inbox`, so `add_pdf` cannot work until the owner creates it by hand.
-   Built (tracked placeholder, `VAULT_SEEDED`); rollout pending.
 1. **#69 — port `mcp_server.py` to the mcp 2.x API** and lift the `<2` pin.
 2. **#49 — encrypted brains drop every non-`.md` vault file.** Instance A is live in shipped
    brains and is a one-line fix (`!/vault/templates/not-a-note.md`). Instance B blocks assets on
@@ -2420,8 +2417,8 @@ has no feedback loop because it never touches retrieval.
       Related: #70 (on an encrypted brain the same "re-embedded" line is false for a PARA note
       too, so the two fixes touch the same message).
 
-## A brain has no PDF inbox until its owner creates one (task #74, HIGH PRIORITY, surfaced 2026-11-30) → [docs/pdf-ingestion.md §3.3](docs/pdf-ingestion.md)
-- [~] **Make sure every brain has its configured PDF inbox, with no manual `mkdir`.**
+## A brain has no PDF inbox until its owner creates one (task #74, DONE 2026-11-30) → [docs/pdf-ingestion.md §3.3](docs/pdf-ingestion.md)
+- [x] **Make sure every brain has its configured PDF inbox, with no manual `mkdir`.**
       `vault/pdf-inbox` is the configured PDF source folder (`[pdf] inbox_dirs`), but the live
       brain (`brain-workspace/second-brain`) does not have it. On 2026-11-30 MCP
       `list_inbox_pdfs` returned `{"folder": ".../second-brain/vault/pdf-inbox", "exists": false,
@@ -2457,18 +2454,18 @@ has no feedback loop because it never touches retrieval.
             `__main__` block was added: gate 14 runs suites as scripts, so the file had run
             zero tests since #39.
       - [x] Full `tools/ci.py` green: **32/32**.
-      - [ ] **Rollout, in order:**
-            1. Apply `sandbox/task74-live-golden.patch` to `../second-brain-test` (from its HEAD
-               3470613, which has the withdrawn approach) and commit it, before the next
-               `vendor_golden.py`. The patch also adds `vault/pdf-inbox/.gitkeep` there.
-            2. Push the devkit.
-            3. `update_brain.py --apply` on `second-brain`: it creates and commits
-               `vault/pdf-inbox/.gitkeep`.
-            4. `second-brain-encrypt`: `update_brain.py` skips the placeholder. Nothing to do
-               there today: the folder already exists (made by hand, checked 2026-11-30), but a
-               new clone of it needs the `mkdir` again.
+      - [x] **Rollout** (done 2026-11-30):
+            1. Live golden `../second-brain-test`: the patch is committed as 8a630aa and pushed.
+            2. Devkit: 56e36f3 is pushed.
+            3. `second-brain`: `update_brain.py --apply` created and committed
+               `vault/pdf-inbox/.gitkeep` (3b87d9d, pushed).
+            4. `second-brain-encrypt`: skipped by owner decision. `update_brain.py` skips the
+               placeholder there. The folder exists, made by hand, but a new clone of that brain
+               still needs a manual `mkdir vault/pdf-inbox`. The encrypted-brain limitation
+               above stays in force.
             Neither real brain ever received the withdrawn runtime code (checked 2026-11-30;
-            3470613 is in the live golden only), so no MCP restart is needed to undo it.
+            3470613 is in the live golden only), so no MCP restart was needed to undo it.
+      - [x] Close the task (owner approved 2026-11-30).
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed
