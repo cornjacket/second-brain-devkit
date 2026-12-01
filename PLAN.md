@@ -17,27 +17,29 @@ Open work only. Each line points at the section that owns it; the detail lives t
 0. **#75 — HIGH PRIORITY: every commit deletes every PDF sidecar.** The pre-commit prune reads
    a PDF sidecar as the sidecar of a note that does not exist. A `hydrate_cache` then drops
    every PDF from search. Fix built; rollout pending.
-1. **#69 — port `mcp_server.py` to the mcp 2.x API** and lift the `<2` pin.
-2. **#49 — encrypted brains drop every non-`.md` vault file.** Instance A is live in shipped
+1. **#76 — `doctor` cannot see or repair a vault PDF with no search data.** Report it, and
+   rebuild its sidecar and cache rows with `--repair`. Found while cleaning up after #75.
+2. **#69 — port `mcp_server.py` to the mcp 2.x API** and lift the `<2` pin.
+3. **#49 — encrypted brains drop every non-`.md` vault file.** Instance A is live in shipped
    brains and is a one-line fix (`!/vault/templates/not-a-note.md`). Instance B blocks assets on
    an encrypted brain.
-3. **#70 — on an encrypted brain, an MCP write is committed but never embedded.** Found in a
+4. **#70 — on an encrypted brain, an MCP write is committed but never embedded.** Found in a
    real encrypted brain; `add_note` blames inactive hooks and `replace_note` claims a re-embed,
    both wrongly. Suspected: the tools encrypt before the hook asks what changed.
-4. **#65 — drop checkbox lines from the embed input without a fence.** Found in a real brain: two
+5. **#65 — drop checkbox lines from the embed input without a fence.** Found in a real brain: two
    unfenced checkboxes pushed a note over the embed budget.
-5. **#66 — a generic md2pdf tool** for rendering a note to a PDF to send.
-6. **#71 — make Claude Desktop aware of the inbox and the dashboard.** The MCP server names
+6. **#66 — a generic md2pdf tool** for rendering a note to a PDF to send.
+7. **#71 — make Claude Desktop aware of the inbox and the dashboard.** The MCP server names
    neither file, so a Desktop client never reads the inbox and answers status questions from
    search.
-7. **#73 — `replace_note` claims a re-embed for a file outside the PARA roots.** Since #71
+8. **#73 — `replace_note` claims a re-embed for a file outside the PARA roots.** Since #71
    this false line appears on every inbox and dashboard edit from Desktop. Open question:
    should MCP writes keep pushing?
-8. **Human passes still owed:** the Desktop e2e suites (#33, #35) and the pure-client
+9. **Human passes still owed:** the Desktop e2e suites (#33, #35) and the pure-client
    cross-session test (#36); the review of the #28 partial-commit fix (§6 of
    [docs/partial-commit-index-poisoning.md](docs/partial-commit-index-poisoning.md)); the
    glossary tail (#19, needs an Obsidian window).
-9. **Backlog, unscheduled:** #43 usage log, #44 spaced resurfacing, #54 stable graph view, #8b
+10. **Backlog, unscheduled:** #43 usage log, #44 spaced resurfacing, #54 stable graph view, #8b
    auto-link calibration, #12 feature toggles + ablation, #14 Medium post, #11 project rename,
    OQ-5 writer lock, G4 lifecycle, big-brain roadmap.
 
@@ -2517,8 +2519,37 @@ has no feedback loop because it never touches retrieval.
             `doctor --repair` re-embeds only PDFs that still have a sidecar. On 2026-11-30 the
             live brain has two such PDFs, in neither the sidecars nor the cache:
             `vault/resources/Agent Quality.pdf` and
-            `vault/resources/The New SDLC Vibe Coding.pdf`. Proposed: `doctor` reports "PDF
-            not embedded (no sidecar)" and `--repair` re-ingests it in place.
+            `vault/resources/The New SDLC Vibe Coding.pdf`. **Filed as #76** (owner decision
+            2026-11-30): `doctor` reports "PDF not embedded (no sidecar)" and `--repair`
+            rebuilds it in place.
+
+## `doctor` cannot see or repair a vault PDF with no search data (task #76, backlog, surfaced 2026-11-30)
+- [ ] **Make `doctor` report a vault PDF with no sidecar, and make `doctor --repair` rebuild it
+      in place.**
+      **Facts.** On 2026-11-30 two PDFs in the live brain had no sidecar and no cache rows, so
+      search could not find them: `vault/resources/Agent Quality.pdf` and
+      `vault/resources/The New SDLC Vibe Coding.pdf`. `doctor` checks only PDFs that have a
+      sidecar, so it reported them as fine. `add_pdf` refuses a PDF already in the vault, so no
+      shipped command could rebuild them. A one-off command rebuilt them (see #75, rollout
+      step 4).
+      **Cause unknown.** The owner is not sure whether `add_pdf` was used for these two PDFs. If
+      it was, the #75 prune bug is the likely cause. If not, the PDFs were copied into the vault
+      by hand and never embedded. The fix must cover both cases.
+      **Goal (owner decision, 2026-11-30).**
+      - [ ] `doctor` reports "PDF not embedded (no sidecar)" for every PDF in the vault that has
+            no sidecar. Today it reports the same shape for a note: "note not embedded (no
+            sidecar)".
+      - [ ] `doctor --repair` rebuilds that PDF's sidecar and cache rows in place. It does not
+            move, copy or rename the PDF.
+      - [ ] Gate test: a brain with a vault PDF and no sidecar. `doctor` fails and names the
+            PDF; `doctor --repair` writes the sidecar and cache rows; search then finds a
+            passage from the PDF; a second `doctor` run is green. Mutation-test it.
+      - [ ] Prototype in the golden first, then vendor, rebuild `template/`, full `tools/ci.py`.
+      **Open points for the build.** Which PDFs count: every `*.pdf` under the PARA roots, or
+      only folders in `[pdf]` config. Whether the repair needs `pypdf` (an optional dependency)
+      and what `doctor` says when it is absent. Encrypted brains: PDFs are git-ignored there
+      too, so check the same walk works.
+      Related: #75 (the prune bug that can cause this state), #7 (PDF ingestion).
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed
