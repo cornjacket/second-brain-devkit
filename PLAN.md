@@ -14,6 +14,9 @@ Status: `[x]` done & committed · `[~]` in progress · `[ ]` not started
 
 Open work only. Each line points at the section that owns it; the detail lives there.
 
+0. **#75 — HIGH PRIORITY: every commit deletes every PDF sidecar.** The pre-commit prune reads
+   a PDF sidecar as the sidecar of a note that does not exist. A `hydrate_cache` then drops
+   every PDF from search. Fix built; rollout pending.
 1. **#69 — port `mcp_server.py` to the mcp 2.x API** and lift the `<2` pin.
 2. **#49 — encrypted brains drop every non-`.md` vault file.** Instance A is live in shipped
    brains and is a one-line fix (`!/vault/templates/not-a-note.md`). Instance B blocks assets on
@@ -2466,6 +2469,56 @@ has no feedback loop because it never touches retrieval.
             Neither real brain ever received the withdrawn runtime code (checked 2026-11-30;
             3470613 is in the live golden only), so no MCP restart was needed to undo it.
       - [x] Close the task (owner approved 2026-11-30).
+
+## Every commit deletes every PDF sidecar (task #75, HIGH PRIORITY, surfaced 2026-11-30)
+- [~] **Make the pre-commit prune keep a PDF sidecar while its PDF exists.**
+      `prune_orphan_sidecars()` in `scripts/embed_staged.py` maps every `.X.embed.json` to a
+      note `X.md`. A PDF sidecar is named for the full filename, `.X.pdf.embed.json`, so the
+      prune looked for a note `X.pdf.md`, found none, and deleted the sidecar. It runs on every
+      commit, so every commit deleted every PDF sidecar.
+      **Why it stayed hidden.** The search cache keeps the PDF rows, so search still works.
+      A cache rebuild from sidecars (`hydrate_cache.py`, also run by `doctor --repair`) then
+      drops every PDF.
+      **Found in the live brain** (`second-brain`, 2026-11-30, its task 29edc5): commit a28ba38
+      deleted the sidecar of
+      `vault/projects/stats-161-prep/stats-161-prep--res-6-012-textbook-summary.pdf`. That
+      sidecar was rebuilt by hand afterwards.
+      **Fix.** A sidecar whose note is missing is read once. If it is a chunked (PDF) sidecar
+      (a `chunks` list, the same test `doctor` and `hydrate_cache` use), it is an orphan only
+      if its PDF is gone. Note-sidecar pruning is unchanged. An unreadable sidecar counts as a
+      note sidecar, as in `doctor`.
+      **Other code that maps a sidecar to its source, checked:** `doctor.py` and
+      `hydrate_cache.py` already split by the `chunks` key. `update_cache.delete()` and
+      `mcp_server.py` map a note to its sidecar, not a sidecar to a source, so a PDF sidecar
+      never matches. `seed_vault.py --wipe` removes all sidecars by design.
+      **Encrypted brains.** The prune is shared code and runs on both kinds of brain, so the
+      fix applies to both. No encrypted-only code changed. Gate 21 tests both.
+      - [x] Fixed in the vendored golden (`tests/golden/scripts/embed_staged.py`); `template/`
+            rebuilt.
+      - [x] Gate 21 (`tools/check_note_move.py`) gained `scenario_pdf_sidecar`, plaintext and
+            encrypted: a commit keeps the PDF sidecar, `hydrate_cache` restores the PDF's
+            passages, and a commit after the PDF is deleted prunes the sidecar. It failed on
+            the old code (2 assertions) and passes on the fix.
+      - [x] Full `tools/ci.py` green: **32/32**.
+      - [ ] **Rollout:**
+            1. Live golden `../second-brain-test`: apply `sandbox/task75-live-golden.patch`
+               (checked with `git apply --check` against 8a630aa), commit, push. Do this before
+               the next `vendor_golden.py`, or vendoring reverts the fix.
+            2. Devkit: push.
+            3. `second-brain`: from the devkit, `python3 tools/update_brain.py ~/second-brain
+               --apply`, then restart the MCP server (Claude Desktop, Claude Code).
+            4. `second-brain`: re-embed every vault PDF that has no sidecar (see the gap
+               below). **Do not run `doctor --repair` or `hydrate_cache.py` first**: both
+               rebuild the cache from sidecars and drop any PDF without one.
+            5. `second-brain-encrypt`: same `update_brain.py` step. It holds no PDFs today.
+      - [ ] **Gap, not fixed here — needs an owner decision.** No shipped command re-embeds a
+            PDF that is already in the vault, and `doctor` does not report a vault PDF with no
+            sidecar (it walks sidecars only). `add_pdf` refuses an existing destination, and
+            `doctor --repair` re-embeds only PDFs that still have a sidecar. On 2026-11-30 the
+            live brain has two such PDFs, in neither the sidecars nor the cache:
+            `vault/resources/Agent Quality.pdf` and
+            `vault/resources/The New SDLC Vibe Coding.pdf`. Proposed: `doctor` reports "PDF
+            not embedded (no sidecar)" and `--repair` re-ingests it in place.
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed

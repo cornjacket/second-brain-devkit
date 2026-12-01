@@ -31,6 +31,9 @@ Three scenarios, because they run through **different code**:
     (task #42 made it read the working tree). That path was already correct, and pinning it
     is the point: it is correct for a reason, not by luck.
 
+A fourth scenario guards the orphan prune itself (task #75), on both brains: a commit must
+keep a PDF's sidecar while the PDF exists, and prune it once the PDF is gone.
+
 The assertion is the end-user promise — the note is **searchable at its new path** — not
 merely that a row exists.
 
@@ -256,6 +259,68 @@ def scenario_encrypted(brain: Path, env: dict, fails: list[str]) -> None:
         fails.append("[encrypted] the moved note is not in the cache after hydrate")
 
 
+_PDF_TEXT = ("Regression to the mean: an extreme first measurement tends to be followed by a "
+             "less extreme second one. ") * 40
+
+_PDF_CACHE_QUERY = (
+    "import sys; sys.path.insert(0, 'scripts');"
+    "from db import connect;"
+    "print('\\n'.join(r[0] for r in connect('data/brain.db')"
+    ".execute('SELECT DISTINCT source_file FROM pdf_chunks_meta')))"
+)
+
+
+def scenario_pdf_sidecar(brain: Path, env: dict, fails: list[str], *, label: str) -> None:
+    """The orphan prune must not eat PDF sidecars (task #75).
+
+    A PDF's sidecar is ``.<name>.pdf.embed.json`` and belongs to ``<name>.pdf``. The prune read
+    it as the sidecar of a note ``<name>.pdf.md``, found no such note, and deleted it on every
+    commit. Search kept working off the cache rows, so the loss surfaced only when
+    ``hydrate_cache`` rebuilt the cache without any PDF. This needs no pypdf: the sidecar is
+    written through the brain's own ``embed_pdf`` writer from plain text, and the PDF is a
+    placeholder file, because the prune only asks whether the source exists.
+    """
+    rel = "vault/projects/stats/stats--textbook.pdf"
+    pdf = brain / rel
+    side = pdf.parent / f".{pdf.name}.embed.json"
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    pdf.write_bytes(b"%PDF-1.4 placeholder for the prune gate\n")
+    w = _run([PY, "-c", "import sys; sys.path.insert(0, 'scripts'); import embed_pdf;"
+              f"embed_pdf.write_chunk_sidecar({rel!r}, {_PDF_TEXT!r}, None)"], brain, env)
+    if w.returncode != 0 or not side.exists():
+        fails.append(f"[{label}] could not write the PDF sidecar — the prune test below would "
+                     f"prove nothing: {(w.stderr or w.stdout)[-200:]}")
+        return
+
+    # Any commit runs the prune. Commit an unrelated note, as the live brain did.
+    (brain / "vault" / "projects" / "stats" / "stats.md").write_text(GLAZE, encoding="utf-8")
+    if _commit(brain, "note beside a PDF", env).returncode != 0:
+        fails.append(f"[{label}] committing a note beside the PDF failed")
+        return
+    if not side.exists():
+        fails.append(f"[{label}] the commit DELETED the PDF sidecar while its PDF is still "
+                     f"there — the prune read .{pdf.name}.embed.json as the sidecar of a note "
+                     f"{pdf.name}.md")
+        return
+
+    # The end-user cost: a rebuild from sidecars must still hold the PDF.
+    h = _run([PY, "scripts/hydrate_cache.py"], brain, env)
+    q = _run([PY, "-c", _PDF_CACHE_QUERY], brain, env)
+    if h.returncode != 0 or rel not in q.stdout.splitlines():
+        fails.append(f"[{label}] hydrate_cache did not restore the PDF's passages: "
+                     f"{(h.stderr + q.stderr)[-200:]}")
+
+    # The prune must still do its job for a PDF: its source gone -> the sidecar goes.
+    pdf.unlink()
+    (brain / "vault" / "projects" / "stats" / "stats.md").write_text(KILN, encoding="utf-8")
+    if _commit(brain, "edit the note after the PDF is gone", env).returncode != 0:
+        fails.append(f"[{label}] the commit after removing the PDF failed")
+        return
+    if side.exists():
+        fails.append(f"[{label}] the PDF is gone but its sidecar survived the commit — the "
+                     f"next hydrate_cache would load passages for a missing file")
+
+
 def main() -> int:
     fails: list[str] = []
     base = {**os.environ, "SECOND_BRAIN_EMBEDDER": "test",
@@ -268,9 +333,11 @@ def main() -> int:
         _new_brain(brain, base, encrypted=False)
         scenario_one_note(brain, base, fails, label="plaintext")
         scenario_folder(brain, base, fails)
+        scenario_pdf_sidecar(brain, base, fails, label="plaintext pdf")
         if not fails:
             print("  ok    a moved note is re-embedded at its new path and stays searchable")
             print("  ok    a whole project folder archives as one unit, notes and all")
+            print("  ok    a commit keeps a PDF sidecar while its PDF exists, prunes it after")
 
         try:
             import cryptography  # noqa: F401
@@ -282,9 +349,11 @@ def main() -> int:
             before = len(fails)
             _new_brain(enc, enc_env, encrypted=True)
             scenario_encrypted(enc, enc_env, fails)
+            scenario_pdf_sidecar(enc, enc_env, fails, label="encrypted pdf")
             if len(fails) == before:
                 print("  ok    an encrypted brain re-embeds a moved note, drops the old blob, "
                       "and leaves no orphan vector behind")
+                print("  ok    an encrypted brain keeps a PDF sidecar while its PDF exists")
     finally:
         shutil.rmtree(parent, ignore_errors=True)
 
