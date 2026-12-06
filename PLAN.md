@@ -36,7 +36,7 @@ Open work only. Each line points at the section that owns it; the detail lives t
    cross-session test (#36); the review of the #28 partial-commit fix (§6 of
    [docs/partial-commit-index-poisoning.md](docs/partial-commit-index-poisoning.md)); the
    glossary tail (#19, needs an Obsidian window).
-10. **Backlog, unscheduled:** #43 usage log, #44 spaced resurfacing, #54 stable graph view, #8b
+10. **Backlog, unscheduled:** #77 doctor misses a stale dashboard row before the commit, #43 usage log, #44 spaced resurfacing, #54 stable graph view, #8b
    auto-link calibration, #12 feature toggles + ablation, #14 Medium post, #11 project rename,
    OQ-5 writer lock, G4 lifecycle, big-brain roadmap.
 
@@ -2547,6 +2547,34 @@ has no feedback loop because it never touches retrieval.
       and what `doctor` says when it is absent. Encrypted brains: PDFs are git-ignored there
       too, so check the same walk works.
       Related: #75 (the prune bug that can cause this state), #7 (PDF ingestion).
+
+## `doctor` cannot see a stale dashboard row until after the commit (task #77, backlog, surfaced 2026-12-06)
+- [ ] **Make `doctor`'s dashboard check count uncommitted note changes, so it flags a stale row
+      before the commit.**
+      **Problem.** `dashboard_audit.audit()` marks a row stale when
+      `last_commit_date(root, target) > row.touched`. `last_commit_date` reads `git log`, so it
+      sees only committed changes. `doctor.py`'s `check_dashboard` calls the same `audit()`. A
+      session runs `doctor` **before** it commits, when the note edit is not yet in git history.
+      So `doctor` reports the dashboard rows as current. The post-commit audit then flags the
+      row as stale, after the commit is made. The check that should stop a stale row never stops
+      it.
+      **Evidence.** Live brain, 2026-12-06: commit `a49569e` changed `math-credentials` and did
+      not update its row (dated 2026-12-04). `doctor` passed before the commit; the post-commit
+      audit warned after it. The same pattern occurred on 2026-12-04 for `stats-161-prep`.
+      **Requirement.**
+      - [ ] Treat a note (or its scope, when `scope(note)` is a project folder) that has staged
+            or unstaged changes in `git status` as changed today. `doctor` then flags the stale
+            row before the commit.
+      - [ ] Keep the post-commit audit as it is.
+      - [ ] Test: an uncommitted edit to a note whose row is older → one `stale` finding; the
+            same edit with a row dated today → no finding.
+      - [ ] Template code, so it applies to every generated brain: prototype in the golden,
+            vendor, rebuild `template/`, full `tools/ci.py`. It rolls out with
+            `update_brain.py`.
+      **Open point for the build.** On an encrypted brain the vault is git-ignored, so
+      `git status` reports no note changes (the #48 shape: an empty list, not an error). Decide
+      how the check sees an uncommitted edit there.
+      Related: #63 (the dashboard audit), #56 (the dashboard).
 
 ## Encrypted brains silently drop every non-`.md` vault file (task #49, backlog, surfaced 2026-08-30)
 - [ ] **Turn encryption on and any vault file that is not a Markdown note stops being committed
